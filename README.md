@@ -1,44 +1,117 @@
-# credit-card-fraud-detection
-A Machine Learning-based Credit Card Fraud Detection system developed using Python. This project uses Logistic Regression, Decision Tree, and Random Forest algorithms to identify potentially fraudulent transactions. It also includes a Streamlit dashboard for CSV uploads, fraud predictions, transaction analysis, and downloadable results.
 
-# Credit Card Fraud Detection Using Machine Learning
+# CREDIT CARD FRAUD DETECTION SYSTEM
+# Using Machine Learning and Streamlit
 
-## Project Overview
-This project focuses on detecting potentially fraudulent credit card transactions using Machine Learning techniques. The system analyses transaction data and predicts whether a transaction is genuine or potentially fraudulent.
+import streamlit as st
+import pandas as pd
+import joblib
 
-## What We Have Done
-1. **Dataset Collection:** Used the Credit Card Fraud Detection dataset from Kaggle, containing 284,807 transactions and 31 columns.
-2. **Exploratory Data Analysis (EDA):** Analysed the dataset by checking missing values, duplicate records, transaction amounts, class distribution, and feature correlations.
-3. **Data Preprocessing:** Separated input features and target labels, divided the dataset into 80% training and 20% testing data, and applied feature scaling.
-4. **Handling Imbalanced Data:** Used SMOTE (Synthetic Minority Over-sampling Technique) on the training data to balance genuine and fraudulent transactions.
-5. **Model Implementation:** Trained and compared three Machine Learning algorithms:
-   - Logistic Regression
-   - Decision Tree
-   - Random Forest
-6. **Model Evaluation:** Evaluated the models using accuracy, precision, recall, F1-score, and confusion matrices.
-7. **Streamlit Dashboard:** Developed an interactive web application where users can upload transaction CSV files, view fraud predictions, analyse results, and download the prediction report.
+# Loading saved model and scaler
+model = joblib.load('fraud_model.pkl')
+scaler = joblib.load('scaler.pkl')
+features = joblib.load('feature_columns.pkl')
 
-## Technologies Used
-- Python
-- Pandas and NumPy
-- Matplotlib and Seaborn
-- Scikit-learn
-- Imbalanced-learn (SMOTE)
-- Joblib
-- Streamlit
-- Google Colab and VS Code
+# Page configuration
+st.set_page_config(
+    page_title="Credit Card Fraud Detection",
+    page_icon="💳",
+    layout="wide"
+)
 
-## Dataset Information
-The dataset contains 284,807 transactions:
-- Genuine transactions: 284,315
-- Fraudulent transactions: 492
-- Total columns: 31
+# Dashboard heading
+st.title("💳 Credit Card Fraud Detection System")
 
-The target column is `Class`, where:
-- `0` = Genuine transaction
-- `1` = Fraudulent transaction
+st.write(
+    "An intelligent system that identifies fraudulent "
+    "credit card transactions using Machine Learning."
+)
 
-## Project Outcome
-The project demonstrates how Machine Learning can be used to identify potentially fraudulent credit card transactions. The Streamlit dashboard makes the trained model accessible through a simple interface and allows users to analyse transaction data without running the training code.
+st.divider()
 
-**Note:** Predictions indicate potentially fraudulent transactions and should not be treated as confirmed fraud.
+# Upload CSV file
+st.subheader("Upload Transaction Dataset")
+
+uploaded_file = st.file_uploader(
+    "Upload CSV file",
+    type=["csv"]
+)
+
+if uploaded_file is not None:
+
+    # Reading uploaded dataset
+    data = pd.read_csv(uploaded_file)
+
+    st.success("Dataset uploaded successfully!")
+
+    st.subheader("Transaction Data")
+    st.dataframe(data.head())
+
+    # Removing actual target column if present
+    X_new = data.drop(columns=['Class'], errors='ignore')
+
+    # Checking required columns
+    missing_columns = set(features) - set(X_new.columns)
+
+    if missing_columns:
+
+        st.error(
+            f"Missing required columns: {list(missing_columns)}"
+        )
+
+    else:
+
+        # Selecting features in correct order
+        X_new = X_new[features].copy()
+
+        # Applying previously fitted scaler
+        X_new[['Time', 'Amount']] = scaler.transform(
+            X_new[['Time', 'Amount']]
+        )
+
+        # Predicting transactions
+        predictions = model.predict(X_new)
+
+        probabilities = model.predict_proba(X_new)[:, 1]
+
+        # Creating results dataframe
+        results = data.copy()
+
+        results['Prediction'] = predictions
+
+        results['Fraud Probability (%)'] = (
+            probabilities * 100
+        ).round(2)
+
+        results['Status'] = results['Prediction'].map({
+            0: 'Genuine Transaction',
+            1: 'Fraudulent Transaction'
+        })
+
+        # Displaying results
+        st.subheader("Prediction Results")
+
+        st.dataframe(results)
+
+        # Calculating transaction statistics
+        genuine = (predictions == 0).sum()
+        fraud = (predictions == 1).sum()
+
+        col1, col2, col3 = st.columns(3)
+
+        col1.metric("Total Transactions", len(predictions))
+        col2.metric("Genuine Transactions", genuine)
+        col3.metric("Fraudulent Transactions", fraud)
+
+        # Download prediction results
+        csv = results.to_csv(index=False).encode('utf-8')
+
+        st.download_button(
+            label="Download Prediction Results",
+            data=csv,
+            file_name="fraud_detection_results.csv",
+            mime="text/csv"
+        )
+
+st.divider()
+
+st.caption("Credit Card Fraud Detection | Python | Machine Learning")
